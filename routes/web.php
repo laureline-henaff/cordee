@@ -22,7 +22,7 @@ use App\Http\Controllers\UserController;
 
 Route::get('/', function () {
     return view('home');
-}); //->middleware('auth');
+});
 
 Route::get('/enregistrer', [UserController::class, 'create'])->middleware('auth');
 Route::post('/users', [UserController::class, 'store'])->middleware('auth');
@@ -40,6 +40,7 @@ Route::post('/users/authenticate', [UserController::class, 'authenticate']);
  * store - Store new guide in database
  * edit - Show form to edit guide
  * update - Update guide in database
+ * delete - Show confirmation form to delete guide
  * destroy - Delete guide from database
  */
 Route::middleware(['auth'])->name('guides')->group(function () {
@@ -48,6 +49,7 @@ Route::middleware(['auth'])->name('guides')->group(function () {
     Route::post('/guides', [GuideController::class, 'store']);
     Route::get('/guides/{guide}/edit', [GuideController::class, 'edit']);
     Route::put('/guides/{guide}', [GuideController::class, 'update']);
+    Route::get('/guides/{guide}/delete', [GuideController::class, 'delete']);
     Route::delete('/guides/{guide}', [GuideController::class, 'destroy']);
 });
 
@@ -126,6 +128,7 @@ Route::middleware(['auth'])->name('abris')->group(function () {
  * store - Store new ascension in database
  * edit - Show form to edit ascension
  * update - Update ascension in database
+ * delete - Show confirmation form to delete ascension
  * destroy - Delete ascension from database
  */
 Route::middleware(['auth'])->name('ascension')->group(function () {
@@ -134,6 +137,7 @@ Route::middleware(['auth'])->name('ascension')->group(function () {
     Route::post('/ascension', [AscensionController::class, 'store']);
     Route::get('/ascension/{abri}/{sommet}/edit', [AscensionController::class, 'edit']);
     Route::put('/ascension/{abri}/{sommet}', [AscensionController::class, 'update']);
+    Route::get('/ascension/{abri}/{sommet}/delete', [AscensionController::class, 'delete']);
     Route::delete('/ascension/{abri}/{sommet}', [AscensionController::class, 'destroy']);
 });
 
