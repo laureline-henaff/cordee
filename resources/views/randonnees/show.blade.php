@@ -37,7 +37,7 @@
               <tr>
                 <td>{{ $c->date_Concerner }}</td>
                 <td>{{ $c->nom_Sommets }}</td>
-                <td>{{ $c->nom_Abris }}</td>
+                <td>{{ $c->nom_Abris }}&nbsp;<sup>[{{ $c->code_Abris }}]</sup></td>
                 <td>{{ $c->statut_Reserver }}</td>
               </tr>
             @endforeach
