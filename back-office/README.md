@@ -17,8 +17,8 @@ Toutes les routes sont protégées par authentification (`auth`).
 Cloner le projet puis aller dans le dossier du back-office :
 
 ```
-git clone https://github.com/LaurelineHenaff/guides-montagne.git
-cd guides-montagne/back-office
+git clone https://github.com/LaurelineHenaff/cordee.git
+cd cordee/back-office
 ```
 
 Installer les dépendances :
