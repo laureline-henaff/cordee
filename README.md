@@ -1,7 +1,9 @@
-# La Compagnie des Guides
+# cordee
 
-Application de gestion d'une compagnie de guides de montagne : guides, sommets,
-vallées, abris, ascensions, randonnées et réservations.
+**La Compagnie des Guides** : application de gestion d'une compagnie de guides de
+montagne (guides, sommets, vallées, abris, ascensions, randonnées et réservations).
+
+Le nom vient de la *cordée*, le groupe d'alpinistes encordés derrière son guide.
 
 Le projet est composé de deux applications qui partagent la même base de données MySQL.
 
@@ -13,7 +15,7 @@ Le projet est composé de deux applications qui partagent la même base de donn�
 ## Structure du dépôt
 
 ```
-guides-montagne/
+cordee/
 ├── back-office/   # Application Laravel
 └── front-office/  # Application Spring Boot (packaging WAR)
 ```
