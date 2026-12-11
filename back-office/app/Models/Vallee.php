@@ -7,15 +7,13 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Support\Facades\DB;
 
+#[\Illuminate\Database\Eloquent\Attributes\Fillable(['nom_Vallees'])]
+#[\Illuminate\Database\Eloquent\Attributes\WithoutTimestamps]
 class Vallee extends Model
 {
     use HasFactory;
 
     protected $primaryKey = 'code_Vallees';
-
-    protected $fillable = ['nom_Vallees'];
-
-    public $timestamps = false;
 
     /**
      * Requête : récupérer les ascensions associées à une vallée donnée

@@ -6,26 +6,24 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 
+#[\Illuminate\Database\Eloquent\Attributes\Fillable([
+    'nom_Abris',
+    'type_Abris',
+    'altitude_Abris',
+    'places_Abris',
+    'prixNuit_Abris',
+    'prixRepas_Abris',
+    'telGardien_Abris',
+    'code_Vallees',
+])]
+#[\Illuminate\Database\Eloquent\Attributes\WithoutTimestamps]
 class Abri extends Model
 {
     use HasFactory;
 
     protected $primaryKey = 'code_Abris';
 
-    protected $fillable = [
-        'nom_Abris',
-        'type_Abris',
-        'altitude_Abris',
-        'places_Abris',
-        'prixNuit_Abris',
-        'prixRepas_Abris',
-        'telGardien_Abris',
-        'code_Vallees',
-    ];
-
     protected $with = ['vallee'];
-
-    public $timestamps = false;
 
     /**
      * Requête : récupérer les ascensions depuis un abri donné
