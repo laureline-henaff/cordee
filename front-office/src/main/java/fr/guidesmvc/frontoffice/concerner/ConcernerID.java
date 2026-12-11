@@ -1,5 +1,6 @@
 package fr.guidesmvc.frontoffice.concerner;
 
+import java.io.Serial;
 import java.io.Serializable;
 import java.sql.Date;
 import java.util.Objects;
@@ -8,7 +9,8 @@ import fr.guidesmvc.frontoffice.randonnees.RandonneeModel;
 import fr.guidesmvc.frontoffice.sommets.SommetModel;
 
 public class ConcernerID implements Serializable {
-	
+
+	@Serial
 	private static final long serialVersionUID = 1L;
 
 	private SommetModel sommetConcerner;
