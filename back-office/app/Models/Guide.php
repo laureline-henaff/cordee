@@ -6,20 +6,18 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 
+#[\Illuminate\Database\Eloquent\Attributes\Fillable([
+    'nom_Guides',
+    'prenom_Guides',
+    'email_Guides',
+    'motdepasse_Guides',
+])]
+#[\Illuminate\Database\Eloquent\Attributes\WithoutTimestamps]
 class Guide extends Model
 {
     use HasFactory;
 
     protected $primaryKey = 'code_Guides';
-
-    protected $fillable = [
-        'nom_Guides',
-        'prenom_Guides',
-        'email_Guides',
-        'motdepasse_Guides',
-    ];
-
-    public $timestamps = false;
 
     public static function randonnees(Guide $guide)
     {

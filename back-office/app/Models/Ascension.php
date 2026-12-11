@@ -7,6 +7,14 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 
+#[\Illuminate\Database\Eloquent\Attributes\Fillable([
+    'code_Sommets',
+    'code_Abris',
+    'difficulte_Ascension',
+    'duree_Ascension',
+])]
+#[\Illuminate\Database\Eloquent\Attributes\WithoutIncrementing]
+#[\Illuminate\Database\Eloquent\Attributes\WithoutTimestamps]
 class Ascension extends Model
 {
     use HasFactory;
@@ -14,18 +22,6 @@ class Ascension extends Model
     // protected $table = 'ascension';
 
     protected $primaryKey = ['code_Sommets', 'code_Abris'];
-    public $incrementing = false;
-
-    // protected $with = ['abri', 'sommet'];
-
-    protected $fillable = [
-        'code_Sommets',
-        'code_Abris',
-        'difficulte_Ascension',
-        'duree_Ascension',
-    ];
-
-    public $timestamps = false;
 
     public static function randonnees(Abri $abri, Sommet $sommet)
     {

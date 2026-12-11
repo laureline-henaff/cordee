@@ -6,18 +6,16 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 
+#[\Illuminate\Database\Eloquent\Attributes\Fillable([
+    'nom_Sommets',
+    'altitude_Sommets',
+])]
+#[\Illuminate\Database\Eloquent\Attributes\WithoutTimestamps]
 class Sommet extends Model
 {
     use HasFactory;
 
     protected $primaryKey = 'code_Sommets';
-
-    protected $fillable = [
-        'nom_Sommets',
-        'altitude_Sommets',
-    ];
-
-    public $timestamps = false;
 
     /**
      * Requête : récupérer les randonnées concernées par un sommet donné

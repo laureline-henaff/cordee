@@ -5,13 +5,12 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
+#[\Illuminate\Database\Eloquent\Attributes\WithoutTimestamps]
 class Randonnee extends Model
 {
     use HasFactory;
 
     protected $primaryKey = 'code_Randonnees';
-
-    public $timestamps = false;
 
     public function guide()
     {
