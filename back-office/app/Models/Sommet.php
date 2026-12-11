@@ -15,6 +15,7 @@ class Sommet extends Model
 {
     use HasFactory;
 
+    #[\Override]
     protected $primaryKey = 'code_Sommets';
 
     /**

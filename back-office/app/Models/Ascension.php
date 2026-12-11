@@ -21,6 +21,7 @@ class Ascension extends Model
 
     // protected $table = 'ascension';
 
+    #[\Override]
     protected $primaryKey = ['code_Sommets', 'code_Abris'];
 
     public static function randonnees(Abri $abri, Sommet $sommet)
