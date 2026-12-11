@@ -229,6 +229,12 @@ jobs:
           message=$TITRE
           [ "$FILIERE" = spring-boot ] && message="$message avec OpenRewrite"
           [ "$MIGRATION" = success ] || message="$message (inachevée)"
+          # Migration réussie sans aucun changement : rien à proposer. On s'arrête là,
+          # sinon une PR vide serait fusionnée et le bot se relancerait en boucle.
+          if [ "$MIGRATION" = success ] && git diff --cached --quiet; then
+            echo "::error::La migration « $TITRE » n'a rien changé : la recherche l'a proposée à tort."
+            exit 1
+          fi
           # Commit vide si la migration a échoué avant de modifier quoi que ce soit :
           # la PR en brouillon garde la trace de l'échec.
           git commit -q --allow-empty -m "$message"

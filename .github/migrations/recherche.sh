@@ -93,8 +93,12 @@ fi
 
 echo "Dépendances Composer ($BACK)"
 # Mises à jour permises par les contraintes de composer.json (mineures et correctifs).
+# Seules comptent les opérations sur le lock (« Lock file operations ») : sans vendor/,
+# le dry-run liste aussi l'installation de tous les paquets depuis le lock, qui ne
+# change rien au dépôt.
 changements=$(composer update --dry-run --with-all-dependencies --no-interaction -d "$BACK" 2>&1 \
-  | grep -cE '^ *- (Upgrading|Downgrading|Installing|Removing) ' || true)
+  | sed '/^Installing dependencies from lock file/q' \
+  | grep -cE '^ *- (Upgrading|Downgrading|Locking|Removing) ' || true)
 echo "  Paquets à mettre à jour : $changements."
 if [ "$changements" -gt 0 ]; then
   proposer composer "" "" migration/composer "Met à jour les dépendances Composer" "$php_actuelle"
