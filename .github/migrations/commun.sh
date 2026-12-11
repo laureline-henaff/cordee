@@ -6,8 +6,14 @@ FRONT="$RACINE/front-office"
 BACK="$RACINE/back-office"
 BDD="$RACINE/.github/migrations/versions-bdd.env"
 
+# Téléchargement avec nouvelles tentatives espacées (Maven Central répond parfois 429).
 telecharger() {
-  curl -fsSL --proto '=https' --retry 5 --retry-all-errors "$@"
+  curl -fsSL --proto '=https' --retry 8 --retry-all-errors --retry-max-time 300 "$@"
+}
+
+# Avertissement GitHub Actions : la filière est sautée, les autres continuent.
+sauter() {
+  echo "::warning::$1 : filière sautée pour ce passage."
 }
 
 # Version de Spring Boot : parent Maven spring-boot-starter-parent, ou plugin Gradle org.springframework.boot.
@@ -58,7 +64,7 @@ plus_recente() {
 # connue de Packagist (Composer refuse d'installer les versions touchées).
 version_sure() {
   alertes="${RUNNER_TEMP:-/tmp}/alertes-${1//\//-}.json"
-  [ -s "$alertes" ] || telecharger "https://packagist.org/api/security-advisories/?packages[]=$1" > "$alertes"
+  [ -s "$alertes" ] || telecharger "https://packagist.org/api/security-advisories/?packages[]=$1" > "$alertes" || return 2
   php -r '
     Phar::loadPhar($argv[1], "composer.phar");
     require "phar://composer.phar/vendor/autoload.php";
