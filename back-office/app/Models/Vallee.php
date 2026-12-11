@@ -13,6 +13,7 @@ class Vallee extends Model
 {
     use HasFactory;
 
+    #[\Override]
     protected $primaryKey = 'code_Vallees';
 
     /**

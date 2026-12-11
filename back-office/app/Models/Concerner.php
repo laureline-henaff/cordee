@@ -11,6 +11,7 @@ class Concerner extends Model
 {
     use HasFactory;
 
+    #[\Override]
     protected $primaryKey = ['code_Sommets', 'code_Randonnees'];
 
     // public function sommet()

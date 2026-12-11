@@ -11,6 +11,7 @@ class VerifyCsrfToken extends \Illuminate\Foundation\Http\Middleware\PreventRequ
      *
      * @var array<int, string>
      */
+    #[\Override]
     protected $except = [
         //
     ];

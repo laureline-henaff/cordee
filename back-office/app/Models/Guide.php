@@ -17,6 +17,7 @@ class Guide extends Model
 {
     use HasFactory;
 
+    #[\Override]
     protected $primaryKey = 'code_Guides';
 
     public static function randonnees(Guide $guide)

@@ -21,8 +21,10 @@ class Abri extends Model
 {
     use HasFactory;
 
+    #[\Override]
     protected $primaryKey = 'code_Abris';
 
+    #[\Override]
     protected $with = ['vallee'];
 
     /**
