@@ -1,0 +1,365 @@
+name: Migrations
+
+# Bot de migration : chaque lundi, cherche la prochaine mise à jour à faire et
+# l'applique, dans cet ordre :
+#
+# - Spring Boot (front-office) : version mineure ou majeure suivante, avec les
+#   recettes OpenRewrite (3.4 -> 3.5 -> 4.0…, dernier correctif de chaque version) ;
+# - Laravel (back-office) : version majeure suivante, une à la fois (9 -> 10 -> 11…).
+#   Les autres dépendances Composer suivent, PHP monte au minimum exigé par Laravel,
+#   et Rector applique les règles de migration de Laravel et de PHPUnit ;
+# - PHP (back-office), une fois Laravel à jour : version mineure suivante
+#   (8.3 -> 8.4…), avec les règles Rector de modernisation du code ;
+# - dépendances Composer (back-office) : mises à jour permises par composer.json ;
+# - MySQL et MariaDB : nouvelle version LTS, notée dans .github/migrations/versions-bdd.env.
+#
+# Chaque migration est vérifiée en entier (.github/migrations/verification.sh) :
+# migrations et seeders Laravel sur MySQL et sur MariaDB, tests PHPUnit, puis
+# compilation et tests Maven du front-office sur la base migrée.
+#
+# - Vérification réussie : la PR est fusionnée aussitôt (squash), puis le workflow
+#   se relance pour la migration suivante.
+# - Migration ou vérification en échec : la PR reste ouverte en brouillon, avec
+#   l'extrait du journal, pour finir la migration à la main. Les autres filières
+#   continuent : tant que la branche migration/<filière>-<version> existe, seule
+#   cette migration est sautée. Pour la refaire, supprimer la branche.
+#
+# Réglage requis : Settings > Actions > General > Workflow permissions >
+# « Allow GitHub Actions to create and approve pull requests ».
+
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: migrations
+  cancel-in-progress: false
+
+env:
+  # Projet Spring Boot (pom.xml ou build.gradle), depuis la racine du dépôt.
+  PROJET: front-office
+  # JDK du front-office.
+  JAVA: '21'
+  # PHP qui fait tourner Rector (8.3 minimum), distinct du PHP du projet.
+  PHP_RECTOR: '8.4'
+
+defaults:
+  run:
+    # bash -eo pipefail : sans pipefail, `commande | tee journal` masquerait un échec.
+    shell: bash
+
+jobs:
+  migrer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write # branche de migration et fusion
+      pull-requests: write # ouverture et fusion de la pull request
+      actions: write # relance du workflow après la fusion
+    env:
+      PRINCIPALE: ${{ github.event.repository.default_branch }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA }}
+
+      - name: Version de PHP du projet
+        id: php
+        run: echo "version=$(jq -r '.config.platform.php' back-office/composer.json | cut -d. -f1,2)" >> "$GITHUB_OUTPUT"
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ steps.php.outputs.version }}
+          extensions: mbstring, pdo_mysql, intl, zip, bcmath
+          tools: composer
+          coverage: none
+
+      - name: Recherche de la prochaine migration
+        id: version
+        run: .github/migrations/recherche.sh
+
+      # Laravel et PHP : un PHP récent pour Rector, puis le PHP visé par la migration.
+      - uses: shivammathur/setup-php@v2
+        if: steps.version.outputs.filiere == 'laravel' || steps.version.outputs.filiere == 'php'
+        with:
+          php-version: ${{ env.PHP_RECTOR }}
+          tools: composer
+          coverage: none
+
+      - uses: shivammathur/setup-php@v2
+        if: >-
+          steps.version.outputs.filiere == 'laravel' || steps.version.outputs.filiere == 'php'
+          || (steps.version.outputs.filiere && steps.version.outputs.php != steps.php.outputs.version)
+        with:
+          php-version: ${{ steps.version.outputs.php }}
+          extensions: mbstring, pdo_mysql, intl, zip, bcmath
+          tools: composer
+          coverage: none
+
+      - name: Préparation de la branche
+        if: steps.version.outputs.filiere
+        env:
+          BRANCHE: ${{ steps.version.outputs.branche }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch -c "$BRANCHE"
+          # Certains dépôts ont un mvnw non exécutable : on le rend exécutable sans committer ce changement.
+          git config core.fileMode false
+          chmod +x "$PROJET/mvnw" "$PROJET/gradlew" 2> /dev/null || true
+          # Fichiers vus comme modifiés dès le checkout (fins de ligne imposées par .gitattributes…) :
+          # on note leur empreinte pour ne les committer que si la migration les change vraiment.
+          git status --porcelain | cut -c4- | while read -r f; do
+            sha256sum -- "$f"
+          done > "$RUNNER_TEMP/empreintes"
+
+      - name: Préparation de la recette OpenRewrite
+        id: recette
+        if: steps.version.outputs.filiere == 'spring-boot'
+        env:
+          CIBLE: ${{ steps.version.outputs.cible }}
+        run: |
+          # Dernière version des recettes Spring d'OpenRewrite, et liste des recettes qu'elle contient.
+          rewrite=$(curl -fsSL --proto '=https' --retry 5 --retry-all-errors https://repo.maven.apache.org/maven2/org/openrewrite/recipe/rewrite-spring/maven-metadata.xml \
+            | grep -oE '<release>[^<]+' | cut -d'>' -f2)
+          curl -fsSL --proto '=https' --retry 5 --retry-all-errors -o "$RUNNER_TEMP/rewrite-spring.jar" \
+            "https://repo.maven.apache.org/maven2/org/openrewrite/recipe/rewrite-spring/$rewrite/rewrite-spring-$rewrite.jar"
+          disponibles=$(unzip -p "$RUNNER_TEMP/rewrite-spring.jar" 'META-INF/rewrite/*.yml' | grep -oE '^name: [A-Za-z0-9_.]+' | cut -d' ' -f2)
+
+          majeure=${CIBLE%%.*}
+          suffixe=$(echo "$CIBLE" | cut -d. -f1,2 | tr . _)
+          complete="org.openrewrite.java.spring.boot$majeure.UpgradeSpringBoot_$suffixe"
+          proprietes="org.openrewrite.java.spring.boot$majeure.SpringBootProperties_$suffixe"
+          mineure_x="$(echo "$CIBLE" | cut -d. -f1,2).x"
+
+          fichier="$RUNNER_TEMP/rewrite.yml"
+          {
+            echo 'type: specs.openrewrite.org/v1beta/recipe'
+            echo 'name: fr.migration.SpringBoot'
+            echo "displayName: Migration vers Spring Boot $CIBLE"
+            echo 'recipeList:'
+            if echo "$disponibles" | grep -qxF "$complete"; then
+              echo "  - $complete"
+              etapes="Recette OpenRewrite complète \`$complete\` (code, configuration et dépendances)."
+            else
+              etapes="Pas encore de recette complète pour Spring Boot $mineure_x dans OpenRewrite $rewrite : montée de version seule"
+              if echo "$disponibles" | grep -qxF "$proprietes"; then
+                echo "  - $proprietes"
+                etapes="$etapes, plus la recette des propriétés \`$proprietes\`"
+              fi
+              etapes="$etapes."
+            fi
+            # Montée de version explicite, que la recette complète existe ou non.
+            cat <<EOF
+            - org.openrewrite.maven.UpgradeParentVersion:
+                groupId: org.springframework.boot
+                artifactId: spring-boot-starter-parent
+                newVersion: $mineure_x
+            - org.openrewrite.java.dependencies.UpgradeDependencyVersion:
+                groupId: org.springframework.boot
+                artifactId: "*"
+                newVersion: $mineure_x
+                overrideManagedVersion: false
+            - org.openrewrite.java.dependencies.UpgradeDependencyVersion:
+                groupId: org.springframework.boot
+                artifactId: spring-boot-dependencies
+                newVersion: $mineure_x
+                overrideManagedVersion: true
+            - org.openrewrite.maven.UpgradePluginVersion:
+                groupId: org.springframework.boot
+                artifactId: spring-boot-maven-plugin
+                newVersion: $mineure_x
+          EOF
+          } > "$fichier"
+          cat "$fichier"
+          {
+            echo "rewrite=$rewrite"
+            echo "fichier=$fichier"
+            echo "etapes=$etapes"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Migration
+        id: migration
+        if: steps.version.outputs.filiere
+        continue-on-error: true
+        env:
+          FILIERE: ${{ steps.version.outputs.filiere }}
+          ACTUELLE: ${{ steps.version.outputs.actuelle }}
+          CIBLE: ${{ steps.version.outputs.cible }}
+          PHP_CIBLE: ${{ steps.version.outputs.php }}
+          REWRITE: ${{ steps.recette.outputs.rewrite }}
+          RECETTE: ${{ steps.recette.outputs.fichier }}
+        run: |
+          {
+            if [ "$FILIERE" = spring-boot ]; then
+              (cd "$PROJET" && ./mvnw -B -ntp -U org.openrewrite.maven:rewrite-maven-plugin:run \
+                -Drewrite.recipeArtifactCoordinates="org.openrewrite.recipe:rewrite-spring:$REWRITE" \
+                -Drewrite.configLocation="$RECETTE" \
+                -Drewrite.activeRecipes=fr.migration.SpringBoot \
+                -Drewrite.exportDatatables=false)
+              # Garde-fou : la version doit être exactement la version visée.
+              . .github/migrations/commun.sh
+              obtenue=$(version_spring_boot)
+              if [ "$obtenue" != "$CIBLE" ]; then
+                echo "::error::OpenRewrite a laissé Spring Boot en ${obtenue:-version inconnue} au lieu de $CIBLE."
+                exit 1
+              fi
+            else
+              PHP_OUTILS="/usr/bin/php$PHP_RECTOR" .github/migrations/migrer.sh "$FILIERE" "$ACTUELLE" "$CIBLE"
+            fi
+          } 2>&1 | tee "$RUNNER_TEMP/migration.log"
+
+      - name: Commit de la migration
+        if: steps.version.outputs.filiere
+        env:
+          TITRE: ${{ steps.version.outputs.titre }}
+          FILIERE: ${{ steps.version.outputs.filiere }}
+          MIGRATION: ${{ steps.migration.outcome }}
+        run: |
+          git add -A
+          while read -r empreinte f; do
+            [ "$(sha256sum < "$f" | cut -d' ' -f1)" = "$empreinte" ] && git reset -q -- "$f"
+          done < "$RUNNER_TEMP/empreintes"
+          message=$TITRE
+          [ "$FILIERE" = spring-boot ] && message="$message avec OpenRewrite"
+          [ "$MIGRATION" = success ] || message="$message (inachevée)"
+          # Commit vide si la migration a échoué avant de modifier quoi que ce soit :
+          # la PR en brouillon garde la trace de l'échec.
+          git commit -q --allow-empty -m "$message"
+          git show --stat --format='%s' HEAD
+
+      - name: Vérification
+        id: verif
+        if: steps.migration.outcome == 'success'
+        continue-on-error: true
+        run: |
+          reseau='Could not transfer artifact|Could not GET|Could not HEAD|closed stream|Connection reset|Read timed out|Connect timed out|curl error|Failed to download|failed to open stream: HTTP|TLS handshake timeout|toomanyrequests'
+          if ! .github/migrations/verification.sh 2>&1 | tee "$RUNNER_TEMP/verif.log"; then
+            # Un téléchargement raté ne doit pas laisser une PR en brouillon : une seconde tentative.
+            if grep -qE "$reseau" "$RUNNER_TEMP/verif.log"; then
+              echo "::warning::Échec réseau probable pendant la vérification : nouvelle tentative."
+              .github/migrations/verification.sh 2>&1 | tee "$RUNNER_TEMP/verif.log"
+            else
+              exit 1
+            fi
+          fi
+
+      - name: Ouverture de la pull request
+        id: pr
+        if: steps.version.outputs.filiere
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FILIERE: ${{ steps.version.outputs.filiere }}
+          ACTUELLE: ${{ steps.version.outputs.actuelle }}
+          CIBLE: ${{ steps.version.outputs.cible }}
+          BRANCHE: ${{ steps.version.outputs.branche }}
+          TITRE: ${{ steps.version.outputs.titre }}
+          NOTE: ${{ steps.version.outputs.note }}
+          ETAPES: ${{ steps.recette.outputs.etapes }}
+          MIGRATION: ${{ steps.migration.outcome }}
+          VERIF: ${{ steps.verif.outcome }}
+          JOURNAL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          git push -u origin "$BRANCHE"
+
+          case $FILIERE in
+            spring-boot)
+              if [ "${ACTUELLE%%.*}" != "${CIBLE%%.*}" ]; then
+                notes="https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-${CIBLE%%.*}.0-Migration-Guide"
+              else
+                notes="https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-$(echo "$CIBLE" | cut -d. -f1,2)-Release-Notes"
+              fi
+              description="Migration automatique de Spring Boot $ACTUELLE vers $CIBLE dans \`front-office/\`. $ETAPES"
+              a_verifier="- Les changements décrits dans les [notes de version]($notes).
+          - La version de Java exigée par Spring Boot $CIBLE, à reporter dans le workflow si elle change." ;;
+            laravel)
+              description="Migration automatique de Laravel $ACTUELLE vers $CIBLE dans \`back-office/\` : \`laravel/framework\` ^$CIBLE.0, dernières versions compatibles des autres dépendances Composer, PHP $(jq -r '.config.platform.php' back-office/composer.json), puis règles Rector de Laravel et de PHPUnit."
+              a_verifier="- Les étapes manuelles du [guide de mise à jour de Laravel $CIBLE](https://laravel.com/docs/$CIBLE.x/upgrade).
+          - La version de PHP du serveur de production." ;;
+            php)
+              description="Migration automatique du back-office de PHP $ACTUELLE vers PHP $CIBLE ($(jq -r '.config.platform.php' back-office/composer.json)) : contrainte \`php\` et \`config.platform.php\` de \`composer.json\`, dépendances Composer, puis règles Rector de modernisation du code jusqu'à PHP $CIBLE."
+              a_verifier="- Les incompatibilités listées dans le [guide de migration vers PHP $CIBLE](https://www.php.net/manual/fr/migration${CIBLE/./}.php).
+          - La version de PHP du serveur de production." ;;
+            composer)
+              description="Mise à jour automatique des dépendances Composer du back-office, dans les limites de \`composer.json\` (versions mineures et correctifs)."
+              a_verifier="- Les paquets mis à jour, listés dans le journal de la migration." ;;
+            mysql|mariadb)
+              description="Les migrations Laravel et les tests sont désormais vérifiés sur $(echo "$TITRE" | cut -d' ' -f4) $CIBLE, la dernière version LTS (\`.github/migrations/versions-bdd.env\`)."
+              a_verifier="- La [fin de support des versions](https://endoflife.date/$FILIERE) : penser à mettre à jour le serveur de production." ;;
+          esac
+
+          corps="$RUNNER_TEMP/corps.md"
+          {
+            echo "$description"
+            echo
+            if [ -n "$NOTE" ]; then
+              echo "$NOTE"
+              echo
+            fi
+            if [ "$VERIF" = success ]; then
+              echo "✅ Vérification réussie : migrations et seeders Laravel sur MySQL et MariaDB, tests PHPUnit,"
+              echo "compilation et tests Maven du front-office. Le bot fusionne cette PR."
+            else
+              if [ "$MIGRATION" != success ]; then
+                echo "❌ La migration elle-même a échoué : la PR est en brouillon, à terminer à la main."
+                journal="$RUNNER_TEMP/migration.log"
+              else
+                echo "❌ Vérification en échec après migration : la PR est en brouillon, la migration demande"
+                echo "des retouches à la main."
+                journal="$RUNNER_TEMP/verif.log"
+              fi
+              echo
+              echo '<details><summary>Fin du journal</summary>'
+              echo
+              echo '```'
+              tail -n 80 "$journal"
+              echo '```'
+              echo
+              echo '</details>'
+            fi
+            echo
+            echo "### Modifications"
+            echo
+            echo '```'
+            git diff --stat "$GITHUB_SHA" HEAD
+            echo '```'
+            echo
+            echo "### À vérifier"
+            echo
+            echo "$a_verifier"
+            echo "- L'application en marche, les tests ne couvrant pas tout."
+            echo
+            echo "[Journal de la migration]($JOURNAL)"
+          } > "$corps"
+
+          brouillon=()
+          [ "$VERIF" = success ] || brouillon=(--draft)
+          url=$(gh pr create --base "$PRINCIPALE" --head "$BRANCHE" \
+            --title "$TITRE" --body-file "$corps" "${brouillon[@]}")
+          echo "$url"
+          echo "numero=${url##*/}" >> "$GITHUB_OUTPUT"
+
+      - name: Fusion et migration suivante
+        if: steps.verif.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCHE: ${{ steps.version.outputs.branche }}
+          TITRE: ${{ steps.version.outputs.titre }}
+          NUMERO: ${{ steps.pr.outputs.numero }}
+        run: |
+          # Squash titré comme la PR, comme les fusions faites à la main.
+          # Échoue sans rien casser si la branche principale a bougé et entre en
+          # conflit : la PR reste alors ouverte.
+          gh pr merge "$NUMERO" --squash --subject "$TITRE (#$NUMERO)" --body "" \
+            --match-head-commit "$(git rev-parse HEAD)"
+          git push origin --delete "$BRANCHE" || true
+          echo "PR fusionnée, branche $BRANCHE supprimée."
+          # Migration suivante sans attendre lundi prochain.
+          gh workflow run migrations.yml --ref "$PRINCIPALE"
+          echo "Recherche de la migration suivante lancée."
