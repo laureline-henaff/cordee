@@ -20,9 +20,7 @@ use App\Http\Controllers\UserController;
 |
 */
 
-Route::get('/', function () {
-    return view('home');
-});
+Route::get('/', fn() => view('home'));
 
 Route::get('/enregistrer', [UserController::class, 'create'])->middleware('auth');
 Route::post('/users', [UserController::class, 'store'])->middleware('auth');

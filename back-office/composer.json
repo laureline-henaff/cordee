@@ -5,7 +5,7 @@
     "keywords": ["framework", "laravel"],
     "license": "MIT",
     "require": {
-        "php": "^8.3",
+        "php": "^8.4",
         "guzzlehttp/guzzle": "^8.7",
         "itsgoingd/clockwork": "^5.3",
         "laravel/framework": "^13.0",
@@ -61,7 +61,7 @@
             "pestphp/pest-plugin": true
         },
         "platform": {
-            "php": "8.3.37"
+            "php": "8.4.28"
         }
     },
     "minimum-stability": "dev",
