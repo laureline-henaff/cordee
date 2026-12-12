@@ -9,8 +9,8 @@ Le projet est composé de deux applications qui partagent la même base de donn�
 
 | Application | Rôle | Technologies |
 |---|---|---|
-| [`back-office/`](back-office) | Administration des données (CRUD) | Laravel 9, PHP ≥ 8.0.2, Blade |
-| [`front-office/`](front-office) | Consultation des guides et des sommets, gestion des randonnées et des réservations | Spring Boot 3.0.4, Java 19, Spring Data JPA, JSP |
+| [`back-office/`](back-office) | Administration des données (CRUD) | Laravel 13, PHP 8.6, Blade |
+| [`front-office/`](front-office) | Consultation des guides et des sommets, gestion des randonnées et des réservations | Spring Boot 4.2.0, Java 19, Spring Data JPA, JSP |
 
 ## Structure du dépôt
 
@@ -22,7 +22,7 @@ cordee/
 
 ## Prérequis
 
-- PHP 8.0.2+ et [Composer](https://getcomposer.org/)
+- PHP 8.6 et [Composer](https://getcomposer.org/)
 - Node.js et npm (assets du back-office)
 - JDK 19 (le wrapper Maven `mvnw` est fourni)
 - MySQL ou MariaDB

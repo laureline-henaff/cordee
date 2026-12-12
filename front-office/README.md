@@ -1,6 +1,6 @@
 # La Compagnie des Guides — Front-office
 
-Front-office de [La Compagnie des Guides](../README.md), développé avec **Spring Boot 3.0.4**
+Front-office de [La Compagnie des Guides](../README.md), développé avec **Spring Boot 4.2.0**
 (Java 19), Spring Data JPA et des vues JSP. Il est packagé en WAR.
 
 ## Prérequis
