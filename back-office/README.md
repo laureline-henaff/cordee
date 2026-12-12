@@ -1,7 +1,7 @@
 # La Compagnie des Guides — Back-office
 
 Back-office d'administration de [La Compagnie des Guides](../README.md), développé avec
-**Laravel 9** (PHP ≥ 8.0.2) et des vues Blade. Il gère le schéma de la base de données
+**Laravel 13** (PHP 8.6) et des vues Blade. Il gère le schéma de la base de données
 (migrations et seeders), partagée avec le [front-office](../front-office).
 
 ## Fonctionnalités
